@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copy this file to %APPDATA%\Autodesk\Revit\Addins\<year>\ and the build output
+     folder next to it as RevitWriteMcp\ (scripts/deploy.ps1 does both). -->
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>Revit Write MCP</Name>
+    <Assembly>RevitWriteMcp\RevitWrite.Addin.dll</Assembly>
+    <AddInId>DAFA97C2-2D61-4265-8DEB-D4DDC6543ED6</AddInId>
+    <FullClassName>RevitWrite.Addin.App</FullClassName>
+    <VendorId>HLN</VendorId>
+    <VendorDescription>HLN - reviewed model edits from Claude</VendorDescription>
+  </AddIn>
+</RevitAddIns>

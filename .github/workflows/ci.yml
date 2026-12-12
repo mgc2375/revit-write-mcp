@@ -1,0 +1,15 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      # The add-in builds off Windows against reference-only Revit API packages.
+      - run: dotnet build RevitWriteMcp.sln -c Release
+      - run: dotnet test tests/RevitWrite.Tests -c Release --no-build

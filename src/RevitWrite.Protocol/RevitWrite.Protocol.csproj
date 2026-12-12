@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Shared by the MCP server and the Revit add-in. No Revit references here,
+       so everything in this project can be unit-tested off Windows. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>RevitWrite.Protocol</RootNamespace>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,31 @@
+{
+  "schema": "revit-write/intents-v2",
+  "job": "105428 Part B fire doors",
+  "document": "105428-HLN-ZZ-XX-M3-A-0001",
+  "finding_register": "105428-review/findings-390002-C03-full.json",
+  "atomic": true,
+  "intents": [
+    {
+      "action": "set_parameter",
+      "target": { "unique_id": "REPLACE-with-unique_id-from-revit_get_element" },
+      "parameter": "Fire Rating",
+      "value": "FD30S",
+      "expect": "",
+      "reason": "Finding 7: door on the protected stair enclosure has no fire rating; Approved Document B Vol 2 Table C1 requires FD30S."
+    },
+    {
+      "action": "set_parameter",
+      "target": { "unique_id": "REPLACE-with-unique_id-of-a-door" },
+      "builtin": "DOOR_WIDTH",
+      "scope": "type",
+      "value": 926,
+      "unit": "mm",
+      "expect": 900,
+      "reason": "Finding 12: effective clear width below 800 mm (Approved Document M Table 2.1). Type edit: every door of this type changes."
+    },
+    {
+      "action": "comment",
+      "reason": "Finding 15 (ironmongery) needs a site check; no model change proposed."
+    }
+  ]
+}

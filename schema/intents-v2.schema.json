@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "revit-write/intents-v2",
+  "title": "Revit edit intents v2",
+  "description": "A batch of proposed edits to one Revit model. Superset of compliance-check's 'HLN Revit edit intents v1': every v1 file is valid v2 once it names its model in 'document'. The C# validator (src/RevitWrite.Protocol/IntentValidator.cs) is the authority; keep this file in step with it.",
+  "type": "object",
+  "required": ["job", "document", "intents"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "type": "string" },
+    "job": { "type": "string", "minLength": 1, "description": "Short name: shown in the approval dialog, the undo history and the manifest." },
+    "document": { "type": "string", "minLength": 1, "description": "The model these edits are for: title, file name or full path. A workshared local copy also matches its central model's name." },
+    "finding_register": { "type": "string" },
+    "atomic": { "type": "boolean", "default": true, "description": "true: if any intent fails or diverges from the preview, nothing is kept." },
+    "intents": {
+      "type": "array", "minItems": 1, "maxItems": 500,
+      "items": {
+        "type": "object",
+        "required": ["action", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "action": { "enum": ["set_parameter", "move_element", "delete_element", "rename_element", "comment"] },
+          "target": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "id": { "type": "integer", "minimum": 1 },
+              "unique_id": { "type": "string", "description": "Preferred. If both are given they must be the same element." }
+            }
+          },
+          "reason": { "type": "string", "minLength": 3 },
+          "parameter": { "type": "string", "description": "set_parameter: name as displayed. Refused if ambiguous." },
+          "parameter_guid": { "type": "string", "format": "uuid", "description": "set_parameter: a shared parameter's GUID." },
+          "builtin": { "type": "string", "description": "set_parameter: a BuiltInParameter name, e.g. DOOR_WIDTH." },
+          "scope": { "enum": ["instance", "type"], "default": "instance", "description": "type changes every instance of the type." },
+          "value": { "type": ["string", "number", "boolean"] },
+          "unit": { "type": "string", "description": "mm, cm, m, mm2, m2, mm3, m3, deg, rad, percent, none, internal, or forge:<unit type id>. Required for measurable numbers." },
+          "value_mm": { "type": "number", "description": "v1 shorthand for value + unit mm." },
+          "expect": { "type": ["string", "number", "boolean"], "description": "The value the parameter must currently have; refused otherwise." },
+          "expect_unit": { "type": "string" },
+          "delta_mm": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "name": { "type": "string", "description": "rename_element: the new name." },
+          "allow_pinned": { "type": "boolean", "default": false }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Revit add-in. Build for a Revit year with -p:RevitVersion=2026 (default) or 2027.
+    Revit 2025-2026 run on .NET 8; Revit 2027 runs on .NET 10.
+    The Revit API comes from reference-only NuGet packages, so this builds without
+    Revit installed; at run time Revit supplies its own RevitAPI.dll.
+  -->
+  <PropertyGroup>
+    <RevitVersion Condition="'$(RevitVersion)' == ''">2026</RevitVersion>
+    <TargetFramework Condition="'$(RevitVersion)' == '2025' Or '$(RevitVersion)' == '2026'">net8.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(RevitVersion)' == '2027'">net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>RevitWrite.Addin</RootNamespace>
+    <AssemblyName>RevitWrite.Addin</AssemblyName>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <DefineConstants>$(DefineConstants);REVIT$(RevitVersion)</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(RevitVersion)' == '2025'"><RevitApiVersion>2025.*</RevitApiVersion></PropertyGroup>
+  <PropertyGroup Condition="'$(RevitVersion)' == '2026'"><RevitApiVersion>2026.4.10</RevitApiVersion></PropertyGroup>
+  <PropertyGroup Condition="'$(RevitVersion)' == '2027'"><RevitApiVersion>2027.4.0</RevitApiVersion></PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitApiVersion)" ExcludeAssets="runtime" PrivateAssets="all" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(RevitApiVersion)" ExcludeAssets="runtime" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RevitWrite.Protocol\RevitWrite.Protocol.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="RevitWrite.addin" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

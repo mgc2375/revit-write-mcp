@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{60D56051-8398-4DE0-A6AF-3C87B3987B3E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RevitWrite.Protocol", "src\RevitWrite.Protocol\RevitWrite.Protocol.csproj", "{1A97F082-2336-4C8B-BC1A-E8D0585C980F}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RevitWrite.Addin", "src\RevitWrite.Addin\RevitWrite.Addin.csproj", "{46E2E7C7-2E03-444C-A8EE-1ABDAAA2475A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RevitWrite.McpServer", "src\RevitWrite.McpServer\RevitWrite.McpServer.csproj", "{26C59D69-1E49-4C9E-8D1F-492F5C734F7A}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{94315891-8D6F-4729-915B-C52123C8D886}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RevitWrite.Tests", "tests\RevitWrite.Tests\RevitWrite.Tests.csproj", "{92C71E29-DB28-4F22-8AC8-F56EDE8889A1}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{1A97F082-2336-4C8B-BC1A-E8D0585C980F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1A97F082-2336-4C8B-BC1A-E8D0585C980F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1A97F082-2336-4C8B-BC1A-E8D0585C980F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1A97F082-2336-4C8B-BC1A-E8D0585C980F}.Release|Any CPU.Build.0 = Release|Any CPU
+		{46E2E7C7-2E03-444C-A8EE-1ABDAAA2475A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{46E2E7C7-2E03-444C-A8EE-1ABDAAA2475A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{46E2E7C7-2E03-444C-A8EE-1ABDAAA2475A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{46E2E7C7-2E03-444C-A8EE-1ABDAAA2475A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{26C59D69-1E49-4C9E-8D1F-492F5C734F7A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{26C59D69-1E49-4C9E-8D1F-492F5C734F7A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{26C59D69-1E49-4C9E-8D1F-492F5C734F7A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{26C59D69-1E49-4C9E-8D1F-492F5C734F7A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{92C71E29-DB28-4F22-8AC8-F56EDE8889A1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{92C71E29-DB28-4F22-8AC8-F56EDE8889A1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{92C71E29-DB28-4F22-8AC8-F56EDE8889A1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{92C71E29-DB28-4F22-8AC8-F56EDE8889A1}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{1A97F082-2336-4C8B-BC1A-E8D0585C980F} = {60D56051-8398-4DE0-A6AF-3C87B3987B3E}
+		{46E2E7C7-2E03-444C-A8EE-1ABDAAA2475A} = {60D56051-8398-4DE0-A6AF-3C87B3987B3E}
+		{26C59D69-1E49-4C9E-8D1F-492F5C734F7A} = {60D56051-8398-4DE0-A6AF-3C87B3987B3E}
+		{92C71E29-DB28-4F22-8AC8-F56EDE8889A1} = {94315891-8D6F-4729-915B-C52123C8D886}
+	EndGlobalSection
+EndGlobal
