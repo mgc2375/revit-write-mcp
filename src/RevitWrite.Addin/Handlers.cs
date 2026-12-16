@@ -94,8 +94,10 @@ internal sealed class Handlers
             id = e.Id.Value,
             unique_id = e.UniqueId,
             name = Elements.NameOf(e),
+            family = (e as ElementType ?? doc.GetElement(e.GetTypeId()) as ElementType)?.FamilyName,
             type = Elements.NameOf(doc.GetElement(e.GetTypeId())),
             level = e.LevelId is { } lid && lid != ElementId.InvalidElementId ? Elements.NameOf(doc.GetElement(lid)) : null,
+            elevation_mm = e is Level lv ? Math.Round(lv.Elevation * UnitNames.MmPerFoot, 3) : (double?)null,
         }).ToList();
 
         return Response.Success(request.Id, new
@@ -137,7 +139,8 @@ internal sealed class Handlers
             unique_id = e.UniqueId,
             category = e.Category?.Name,
             name = Elements.NameOf(e),
-            type = type is null ? null : new { id = type.Id.Value, unique_id = type.UniqueId, name = Elements.NameOf(type) },
+            type = type is null ? null : new { id = type.Id.Value, unique_id = type.UniqueId, family = (type as ElementType)?.FamilyName, name = Elements.NameOf(type) },
+            valid_types = ValidTypes(doc, e),
             pinned = e.Pinned,
             level = e.LevelId is { } lid && lid != ElementId.InvalidElementId ? Elements.NameOf(doc.GetElement(lid)) : null,
             location = Elements.LocationMm(e),
@@ -149,6 +152,26 @@ internal sealed class Handlers
             type_parameters = type?.Parameters.Cast<Parameter>()
                 .OrderBy(p => p.Definition.Name).Select(p => Params.Describe(p, Scopes.Type)).ToList(),
         });
+    }
+
+    private const int MaxValidTypes = 100;
+
+    /// <summary>The types change_type can switch this element to.</summary>
+    private static object? ValidTypes(Document doc, Element e)
+    {
+        if (e is ElementType) return null;
+        ICollection<ElementId> ids;
+        try { ids = e.GetValidTypes(); } catch { return null; }
+        var types = ids.Select(doc.GetElement).OfType<ElementType>()
+            .OrderBy(t => t.FamilyName).ThenBy(t => Elements.NameOf(t))
+            .Select(t => new { unique_id = t.UniqueId, family = t.FamilyName, name = Elements.NameOf(t) })
+            .ToList();
+        return new
+        {
+            total = types.Count,
+            truncated = types.Count > MaxValidTypes,
+            types = types.Take(MaxValidTypes).ToList(),
+        };
     }
 
     // ------------------------------------------------------------------ writes

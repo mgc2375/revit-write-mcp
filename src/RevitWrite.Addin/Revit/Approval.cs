@@ -18,6 +18,8 @@ internal static class Approval
         var failing = preview.Intents.Where(o => o.IsFailure).ToList();
         var typeEdits = changes.Where(o => o.Scope == Scopes.Type).ToList();
         var deletes = changes.Where(o => o.Action == Actions.DeleteElement).ToList();
+        var creates = changes.Where(o => o.Action == Actions.PlaceFamily).ToList();
+        var typeChanges = changes.Where(o => o.Action == Actions.ChangeType).ToList();
         var warnings = preview.Intents.Sum(o => o.Warnings?.Count ?? 0);
 
         var lines = changes.Select(o => $"{o.Index + 1}. {o.Summary}\n    Why: {o.Reason}").ToList();
@@ -27,6 +29,10 @@ internal static class Approval
             headline.Add($"TYPE EDITS: {typeEdits.Count} change(s) apply to every instance of a type ({typeEdits.Sum(o => o.AffectedInstances ?? 0)} instance(s) in total).");
         if (deletes.Count > 0)
             headline.Add($"DELETIONS: {deletes.Count}, removing {deletes.Sum(o => o.DeletedElements?.Count ?? 1)} element(s) including dependents.");
+        if (creates.Count > 0)
+            headline.Add($"NEW ELEMENTS: {creates.Count} family instance(s) will be placed.");
+        if (typeChanges.Count > 0)
+            headline.Add($"TYPE CHANGES: {typeChanges.Count} element(s) will be switched to a different type.");
         if (warnings > 0) headline.Add($"Revit raised {warnings} warning(s) in the preview; they are listed in the details.");
         if (failing.Count > 0) headline.Add($"{failing.Count} intent(s) failed in the preview and will be skipped.");
 

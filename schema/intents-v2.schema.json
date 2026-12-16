@@ -4,42 +4,253 @@
   "title": "Revit edit intents v2",
   "description": "A batch of proposed edits to one Revit model. Superset of compliance-check's 'HLN Revit edit intents v1': every v1 file is valid v2 once it names its model in 'document'. The C# validator (src/RevitWrite.Protocol/IntentValidator.cs) is the authority; keep this file in step with it.",
   "type": "object",
-  "required": ["job", "document", "intents"],
+  "required": [
+    "job",
+    "document",
+    "intents"
+  ],
   "additionalProperties": false,
   "properties": {
-    "schema": { "type": "string" },
-    "job": { "type": "string", "minLength": 1, "description": "Short name: shown in the approval dialog, the undo history and the manifest." },
-    "document": { "type": "string", "minLength": 1, "description": "The model these edits are for: title, file name or full path. A workshared local copy also matches its central model's name." },
-    "finding_register": { "type": "string" },
-    "atomic": { "type": "boolean", "default": true, "description": "true: if any intent fails or diverges from the preview, nothing is kept." },
+    "schema": {
+      "type": "string"
+    },
+    "job": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Short name: shown in the approval dialog, the undo history and the manifest."
+    },
+    "document": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The model these edits are for: title, file name or full path. A workshared local copy also matches its central model's name."
+    },
+    "finding_register": {
+      "type": "string"
+    },
+    "atomic": {
+      "type": "boolean",
+      "default": true,
+      "description": "true: if any intent fails or diverges from the preview, nothing is kept."
+    },
     "intents": {
-      "type": "array", "minItems": 1, "maxItems": 500,
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
       "items": {
         "type": "object",
-        "required": ["action", "reason"],
+        "required": [
+          "action",
+          "reason"
+        ],
         "additionalProperties": false,
         "properties": {
-          "action": { "enum": ["set_parameter", "move_element", "delete_element", "rename_element", "comment"] },
-          "target": {
-            "type": "object", "additionalProperties": false,
-            "properties": {
-              "id": { "type": "integer", "minimum": 1 },
-              "unique_id": { "type": "string", "description": "Preferred. If both are given they must be the same element." }
-            }
+          "action": {
+            "enum": [
+              "set_parameter",
+              "move_element",
+              "delete_element",
+              "rename_element",
+              "change_type",
+              "place_family",
+              "comment"
+            ]
           },
-          "reason": { "type": "string", "minLength": 3 },
-          "parameter": { "type": "string", "description": "set_parameter: name as displayed. Refused if ambiguous." },
-          "parameter_guid": { "type": "string", "format": "uuid", "description": "set_parameter: a shared parameter's GUID." },
-          "builtin": { "type": "string", "description": "set_parameter: a BuiltInParameter name, e.g. DOOR_WIDTH." },
-          "scope": { "enum": ["instance", "type"], "default": "instance", "description": "type changes every instance of the type." },
-          "value": { "type": ["string", "number", "boolean"] },
-          "unit": { "type": "string", "description": "mm, cm, m, mm2, m2, mm3, m3, deg, rad, percent, none, internal, or forge:<unit type id>. Required for measurable numbers." },
-          "value_mm": { "type": "number", "description": "v1 shorthand for value + unit mm." },
-          "expect": { "type": ["string", "number", "boolean"], "description": "The value the parameter must currently have; refused otherwise." },
-          "expect_unit": { "type": "string" },
-          "delta_mm": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
-          "name": { "type": "string", "description": "rename_element: the new name." },
-          "allow_pinned": { "type": "boolean", "default": false }
+          "target": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "unique_id": {
+                "type": "string",
+                "description": "Preferred. If both are given they must be the same element."
+              }
+            },
+            "description": "Every action except comment and place_family."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3
+          },
+          "parameter": {
+            "type": "string",
+            "description": "set_parameter: name as displayed. Refused if ambiguous."
+          },
+          "parameter_guid": {
+            "type": "string",
+            "format": "uuid",
+            "description": "set_parameter: a shared parameter's GUID."
+          },
+          "builtin": {
+            "type": "string",
+            "description": "set_parameter: a BuiltInParameter name, e.g. DOOR_WIDTH."
+          },
+          "scope": {
+            "enum": [
+              "instance",
+              "type"
+            ],
+            "default": "instance",
+            "description": "type changes every instance of the type."
+          },
+          "value": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "description": "mm, cm, m, mm2, m2, mm3, m3, deg, rad, percent, none, internal, or forge:<unit type id>. Required for measurable numbers."
+          },
+          "value_mm": {
+            "type": "number",
+            "description": "v1 shorthand for value + unit mm."
+          },
+          "expect": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ],
+            "description": "The value the parameter must currently have; refused otherwise."
+          },
+          "expect_unit": {
+            "type": "string"
+          },
+          "value_element": {
+            "$ref": "#/$defs/element_ref",
+            "description": "set_parameter on a parameter that points at another element (level, material, phase): unique_id, id, name (+ kind) or none."
+          },
+          "expect_element": {
+            "$ref": "#/$defs/element_ref",
+            "description": "set_parameter with value_element: the element it must currently point at. change_type: the element's current type."
+          },
+          "delta_mm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "name": {
+            "type": "string",
+            "description": "rename_element: the new name."
+          },
+          "type": {
+            "$ref": "#/$defs/element_ref",
+            "description": "change_type: the new type, one of get_element's valid_types. place_family: a loaded family type. unique_id, id, or name (+ family)."
+          },
+          "level": {
+            "$ref": "#/$defs/element_ref",
+            "description": "place_family: the level to place on. unique_id, id or name."
+          },
+          "location_mm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 3,
+            "description": "place_family: [x, y] in the project's internal coordinates. A z, if given, must equal the level's elevation + offset_mm."
+          },
+          "offset_mm": {
+            "type": "number",
+            "description": "place_family: height above the level. Not for hosted families."
+          },
+          "host": {
+            "$ref": "#/$defs/element_ref",
+            "description": "place_family: the host (e.g. a wall for a door). unique_id or id only. The point must lie on the host."
+          },
+          "rotation_deg": {
+            "type": "number",
+            "description": "place_family: rotation about the vertical through the point. Not for hosted families."
+          },
+          "set": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/initial_parameter"
+            },
+            "description": "place_family: instance parameters to set on the new element."
+          },
+          "allow_pinned": {
+            "type": "boolean",
+            "default": false,
+            "description": "move_element, delete_element, change_type: act on a pinned element."
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "element_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A reference to another element. Give one of unique_id (preferred), id, name or none; which are allowed depends on the field.",
+      "properties": {
+        "unique_id": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": {
+          "type": "string",
+          "description": "Exact, case-sensitive. Must match one element."
+        },
+        "family": {
+          "type": "string",
+          "description": "type by name only: the family it belongs to."
+        },
+        "kind": {
+          "enum": [
+            "level",
+            "material",
+            "phase"
+          ],
+          "description": "value_element by name only, when the parameter does not say what it points at."
+        },
+        "none": {
+          "const": true,
+          "description": "value_element only: clear the reference."
+        }
+      }
+    },
+    "initial_parameter": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "An instance parameter to set on the element place_family creates. Same rules as set_parameter.",
+      "properties": {
+        "parameter": {
+          "type": "string"
+        },
+        "parameter_guid": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "builtin": {
+          "type": "string"
+        },
+        "value": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value_mm": {
+          "type": "number"
+        },
+        "value_element": {
+          "$ref": "#/$defs/element_ref"
         }
       }
     }

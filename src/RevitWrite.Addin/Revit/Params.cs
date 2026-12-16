@@ -46,7 +46,14 @@ internal static class Params
                     ? new ParamValue(p.AsInteger() != 0, null, null, display)
                     : new ParamValue(p.AsInteger(), null, null, display);
             case StorageType.ElementId:
-                return new ParamValue(p.AsElementId().Value, null, null, display);
+            {
+                // The element it points at, not just a number: ids alone are unreadable and not stable across syncs.
+                var id = p.AsElementId();
+                var doc = p.Element?.Document;
+                var target = doc is null ? (object?)new { id = id.Value } : Refs.Describe(doc, id);
+                var shown = id == ElementId.InvalidElementId ? "(none)" : doc is null ? display : Elements.NameOf(doc.GetElement(id)) ?? display;
+                return new ParamValue(target, null, null, shown);
+            }
             case StorageType.String:
                 return new ParamValue(p.AsString(), null, null, display ?? p.AsString());
             default:

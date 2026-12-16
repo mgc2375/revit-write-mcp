@@ -42,5 +42,12 @@ internal static class ServerText
            outcome is "applied" or "partially_applied". Everything applied is one undo step in Revit.
 
         Never guess units: send numbers with a unit (mm, m2, deg ...) or as value_mm.
+        Parameters that point at other elements (levels, materials, phases) take value_element, never a raw number;
+        read the current target from get_element and guard with expect_element.
+        change_type: pick the new type from get_element's valid_types. place_family: find the type with
+        find_elements (types: true), the level with find_elements (category Levels, which gives elevation_mm),
+        and give the location in the model's internal coordinates (what get_element's location reports).
+        A placed element's id only exists after apply: read created from the apply result.
+        
         """;
 }

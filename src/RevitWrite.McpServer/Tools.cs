@@ -16,7 +16,7 @@ public static class Tools
         Call(revit, Methods.Status, null, ct);
 
     [McpServerTool(Name = "revit_find_elements", ReadOnly = true, Idempotent = true)]
-    [Description("List elements of one category in the active model: id, unique_id, name, type, level. Paginated.")]
+    [Description("List elements of one category in the active model: id, unique_id, name, family, type, level (and elevation_mm for Levels). Paginated.")]
     public static Task<string> FindElements(
         RevitClient revit,
         [Description("BuiltInCategory name without OST_, e.g. Doors, Walls, Rooms, Windows, StructuralColumns, GenericModel.")] string category,
@@ -33,7 +33,8 @@ public static class Tools
     [McpServerTool(Name = "revit_get_element", ReadOnly = true, Idempotent = true)]
     [Description("Everything about one element: location, pinned, worksharing state, and every instance and type parameter with " +
                  "its builtin name or shared GUID, read-only flag, exact value and unit (lengths mm, areas m2, volumes m3, angles deg, " +
-                 "converted from Revit's internal units, never rounded to display settings) and the display text. " +
+                 "converted from Revit's internal units, never rounded to display settings) and the display text; parameters that point at " +
+                 "other elements give {id, unique_id, name}; valid_types lists the types change_type can switch it to. " +
                  "Read an element with this before proposing any change to it, and copy exact values into 'expect'.")]
     public static Task<string> GetElement(
         RevitClient revit,
@@ -99,12 +100,19 @@ public static class Tools
 
     private const string BatchDescription =
         "The batch: {job, document (model title or path - required), finding_register?, atomic? (default true: all or nothing), intents: [...]}. " +
-        "Each intent has action (set_parameter | move_element | delete_element | rename_element | comment), target {unique_id (preferred) or id}, " +
-        "and reason (cite the finding). set_parameter: one of parameter (name) / parameter_guid / builtin; scope 'instance' (default) or 'type' " +
-        "(changes every instance - say so to the user); value (string for text, number for numbers, true/false for Yes/No) with unit for " +
-        "measurable numbers (mm, cm, m, mm2, m2, mm3, m3, deg, rad, percent, none, internal) or value_mm; optional expect (+ expect_unit) = the " +
-        "value you read, so a model that changed since is refused. move_element: delta_mm [x,y,z]. rename_element: name. " +
-        "allow_pinned: true to move or delete a pinned element.";
+        "Each intent has action (set_parameter | move_element | delete_element | rename_element | change_type | place_family | comment), " +
+        "target {unique_id (preferred) or id} (not for place_family), and reason (cite the finding). " +
+        "set_parameter: one of parameter (name) / parameter_guid / builtin; scope 'instance' (default) or 'type' (changes every instance - " +
+        "say so to the user); exactly one of: value (string for text, number for numbers, true/false for Yes/No) with unit for measurable " +
+        "numbers (mm, cm, m, mm2, m2, mm3, m3, deg, rad, percent, none, internal); value_mm; or value_element for a parameter that points at " +
+        "another element (level, material, phase): {unique_id} | {id} | {name, kind?: level|material|phase} | {none: true}. Optional guard: " +
+        "expect (+ expect_unit) = the value you read, or expect_element for element references, so a model that changed since is refused. " +
+        "move_element: delta_mm [x,y,z]. rename_element: name. change_type: type {unique_id} or {name, family?} - one of the element's " +
+        "valid_types from revit_get_element; optional expect_element = the current type. place_family (creates an element, no target): " +
+        "type {unique_id} or {name, family?} (a loaded family type), level {unique_id} or {name}, location_mm [x,y] in the project's internal " +
+        "coordinates, offset_mm? above the level, host? {unique_id} (wall for a door/window; the point must be on the host; no rotation, no " +
+        "offset_mm), rotation_deg? about the vertical, set? [{parameter|parameter_guid|builtin, value|value_mm|value_element, unit?}] instance " +
+        "parameters for the new element. allow_pinned: true to move, delete or change the type of a pinned element.";
 
     private static async Task<string> Call(RevitClient revit, string method, JsonObject? parameters, CancellationToken ct)
     {
