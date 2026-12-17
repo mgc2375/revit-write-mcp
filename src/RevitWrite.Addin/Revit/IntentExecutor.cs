@@ -38,6 +38,8 @@ internal sealed class IntentOutcome
     public object? Actual { get; set; }
     public bool? Match { get; set; }
     public List<object>? DeletedElements { get; set; }
+    /// <summary>The element place_family made. Its ids differ between preview and apply, so they are not compared.</summary>
+    public object? Created { get; set; }
     public List<FailureRecord>? Warnings { get; set; }
     public List<FailureRecord>? Errors { get; set; }
     public string? Error { get; set; }
@@ -165,6 +167,12 @@ internal static class IntentExecutor
             return o;
         }
 
+        if (intent.Action == Actions.PlaceFamily)
+        {
+            try { return Place(doc, intent, o); }
+            catch (Exception ex) { return Fail(o, ex.Message); }
+        }
+
         var element = Elements.Find(doc, intent.Target, out var error);
         if (element is null) return Fail(o, error!);
         o.Element = Elements.Summary(element);
@@ -177,6 +185,7 @@ internal static class IntentExecutor
                 Actions.MoveElement => Move(doc, element, intent, o),
                 Actions.DeleteElement => Delete(doc, element, intent, o),
                 Actions.RenameElement => Rename(doc, element, intent, o),
+                Actions.ChangeType => ChangeType(doc, element, intent, o),
                 _ => Fail(o, $"unknown action '{intent.Action}'."),
             };
         }
@@ -204,10 +213,11 @@ internal static class IntentExecutor
         var before = Params.Read(p);
         o.Before = before;
 
-        if (!TryBuildValue(p, intent, out var newValue, out var requested, out error)) return Fail(o, error!);
+        if (!TryBuildValue(doc, p, intent, out var newValue, out var requested, out error)) return Fail(o, error!);
         o.Requested = requested;
 
         if (intent.Expect is not null && !ExpectHolds(p, intent, before, out error)) return Fail(o, error!);
+        if (intent.ExpectElement is not null && !ExpectElementHolds(doc, p, intent.ExpectElement, out error)) return Fail(o, error!);
 
         var label = $"{(scope == Scopes.Type ? "type parameter" : "parameter")} '{p.Definition.Name}' on {Label(element)}";
         o.Summary = $"Set {label}: {Show(before)} -> {ShowRequested(requested)}" +
@@ -216,14 +226,8 @@ internal static class IntentExecutor
         RunTransaction(doc, o, $"set {p.Definition.Name}",
             perform: () =>
             {
-                var ok = newValue switch
-                {
-                    double d => p.Set(d),
-                    int n => p.Set(n),
-                    string s => p.Set(s),
-                    _ => false,
-                };
-                if (!ok) throw new InvalidOperationException($"Revit refused the value for '{p.Definition.Name}'.");
+                if (!SetValue(p, newValue))
+                    throw new InvalidOperationException($"Revit refused the value for '{p.Definition.Name}'.");
             },
             verify: () =>
             {
@@ -240,10 +244,24 @@ internal static class IntentExecutor
         return element is null ? null : Params.Resolve(doc, element, intent, out _, out _, out _);
     }
 
-    private static bool TryBuildValue(Parameter p, Intent intent, out object value, out object requested, out string? error)
+    private static bool SetValue(Parameter p, object value) => value switch
+    {
+        double d => p.Set(d),
+        int n => p.Set(n),
+        string s => p.Set(s),
+        ElementId id => p.Set(id),
+        _ => false,
+    };
+
+    private static bool TryBuildValue(Document doc, Parameter p, Intent intent, out object value, out object requested, out string? error)
     {
         value = ""; requested = ""; error = null;
         var v = intent.Value;
+        if (intent.ValueElement is not null && p.StorageType != StorageType.ElementId)
+        {
+            error = $"'{p.Definition.Name}' does not point at another element ({p.StorageType}); use value or value_mm.";
+            return false;
+        }
         switch (p.StorageType)
         {
             case StorageType.Double:
@@ -291,8 +309,18 @@ internal static class IntentExecutor
                 return false;
             }
             case StorageType.ElementId:
-                error = $"'{p.Definition.Name}' refers to another element (e.g. a level or material); that kind of parameter is not supported yet.";
-                return false;
+            {
+                if (intent.ValueElement is null)
+                {
+                    error = $"'{p.Definition.Name}' points at another element ({Refs.KindOf(p) ?? "e.g. a level or material"}); " +
+                            "give value_element ({\"name\": ...}, {\"unique_id\": ...} or {\"none\": true}), not value.";
+                    return false;
+                }
+                if (!Refs.ForParameter(doc, p, intent.ValueElement, out var id, out error)) return false;
+                value = id;
+                requested = (object?)Refs.Describe(doc, id) ?? new { none = true };
+                return true;
+            }
             default:
                 error = $"'{p.Definition.Name}' has no settable value.";
                 return false;
@@ -336,8 +364,28 @@ internal static class IntentExecutor
         return holds;
     }
 
+    private static bool ExpectElementHolds(Document doc, Parameter p, ElementRef expected, out string? error)
+    {
+        if (p.StorageType != StorageType.ElementId)
+        {
+            error = "expect_element only applies to a parameter that points at another element.";
+            return false;
+        }
+        if (!Refs.ForParameter(doc, p, expected, out var id, out error))
+        {
+            error = $"expect_element: {error}";
+            return false;
+        }
+        var current = p.AsElementId();
+        if (current == id) return true;
+        error = $"expect_element failed: '{p.Definition.Name}' is {Refs.Show(doc, current)}, not {Refs.Show(doc, id)}. " +
+                "The model has changed since it was read; re-read the element and preview again.";
+        return false;
+    }
+
     private static bool ValueEquals(Parameter p, object requested) => requested switch
     {
+        ElementId id => p.StorageType == StorageType.ElementId && p.AsElementId() == id,
         double d => p.StorageType == StorageType.Double && Math.Abs(p.AsDouble() - d) <= 1e-9 * Math.Max(1, Math.Abs(d)),
         int n => p.StorageType == StorageType.Integer && p.AsInteger() == n,
         string s => p.StorageType == StorageType.String && (p.AsString() ?? "") == s,
@@ -441,6 +489,236 @@ internal static class IntentExecutor
         return o;
     }
 
+    // ------------------------------------------------------------------ change_type
+
+    private static IntentOutcome ChangeType(Document doc, Element element, Intent intent, IntentOutcome o)
+    {
+        if (element.Pinned && !intent.AllowPinned)
+            return Fail(o, $"{Label(element)} is pinned. Unpin it in Revit, or set allow_pinned if changing its type is deliberate.");
+        if (Elements.WorksharingProblem(doc, element) is { } ws) return Fail(o, ws);
+        var current = doc.GetElement(element.GetTypeId());
+        if (current is null) return Fail(o, $"{Label(element)} has no type, so there is no type to change.");
+        o.Before = Refs.Describe(doc, current.Id);
+
+        if (intent.ExpectElement is { } expected && !Refs.TypeMatches(current, expected))
+            return Fail(o, $"expect_element failed: {Label(element)} is of type {TypeLabel(current)}, not {expected}. " +
+                           "The model has changed since it was read; re-read the element and preview again.");
+
+        var target = Refs.TypeFor(doc, element, intent.Type!, out var error);
+        if (target is null) return Fail(o, error!);
+        o.Requested = Refs.Describe(doc, target.Id);
+
+        if (target.Id == current.Id)
+        {
+            o.Status = Statuses.Noted;
+            o.Actual = o.Before;
+            o.Match = true;
+            o.Summary = $"{Label(element)} is already of type {TypeLabel(target)}; nothing to change.";
+            return o;
+        }
+
+        o.Summary = $"Change type of {Label(element)}: {TypeLabel(current)} -> {TypeLabel(target)}  [TYPE CHANGE]";
+        var id = element.Id;
+        ElementId? after = null;
+        RunTransaction(doc, o, "change type",
+            perform: () => after = element.ChangeTypeId(target.Id),
+            verify: () =>
+            {
+                var e2 = doc.GetElement(after is { } a && a != ElementId.InvalidElementId ? a : id);
+                if (e2 is null) return (null, false);
+                var now = e2.GetTypeId();
+                return (Refs.Describe(doc, now), now == target.Id);
+            });
+        if (after is { } a2 && a2 != ElementId.InvalidElementId && a2 != id && doc.GetElement(a2) is { } replaced)
+            o.Element = Elements.Summary(replaced);
+        return o;
+    }
+
+    private static string TypeLabel(Element t) =>
+        (t as ElementType)?.FamilyName is { Length: > 0 } f ? $"'{f}: {Elements.NameOf(t)}'" : $"'{Elements.NameOf(t)}'";
+
+    // ------------------------------------------------------------------ place_family
+
+    private const double PlaceToleranceMm = 0.01;
+    private const double HostedToleranceMm = 0.1;
+    private const double AngleToleranceRad = 1e-6;
+
+    private static IntentOutcome Place(Document doc, Intent intent, IntentOutcome o)
+    {
+        var symbol = Refs.Symbol(doc, intent.Type!, out var error);
+        if (symbol is null) return Fail(o, $"type: {error}");
+        var level = Refs.Level(doc, intent.Level!, out error);
+        if (level is null) return Fail(o, $"level: {error}");
+
+        Element? host = null;
+        if (intent.Host is { } h)
+        {
+            host = Refs.ById(doc, h, out error);
+            if (host is null) return Fail(o, $"host: {error}");
+            if (Elements.WorksharingProblem(doc, host) is { } ws) return Fail(o, $"host: {ws}");
+        }
+
+        var familyLabel = TypeLabel(symbol);
+        var placement = symbol.Family.FamilyPlacementType;
+        switch (placement)
+        {
+            case FamilyPlacementType.OneLevelBased:
+            case FamilyPlacementType.TwoLevelsBased:
+                if (host is not null)
+                    return Fail(o, $"{familyLabel} is not a hosted family ({placement}); leave host out.");
+                break;
+            case FamilyPlacementType.OneLevelBasedHosted:
+                if (host is null)
+                    return Fail(o, $"{familyLabel} must be placed in a host (a wall for a door or window, for example); give host.");
+                if (intent.OffsetMm is not null)
+                    return Fail(o, "a hosted element's height comes from its type or parameters (sill height, for example); " +
+                                   "leave offset_mm out and set that parameter with set.");
+                break;
+            default:
+                return Fail(o, $"{familyLabel} is a {placement} family; only level-based, two-level-based (columns) and " +
+                               "hosted (doors, windows) families can be placed so far.");
+        }
+
+        var loc = intent.LocationMm!;
+        var offsetMm = intent.OffsetMm ?? 0;
+        var levelMm = level.Elevation * UnitNames.MmPerFoot;
+        var zMm = levelMm + offsetMm;
+        if (loc.Length == 3 && Math.Abs(loc[2] - zMm) > PlaceToleranceMm)
+            return Fail(o, $"location_mm z ({loc[2]:0.###} mm) disagrees with level '{level.Name}' ({levelMm:0.###} mm) + offset_mm ({offsetMm:0.###}) " +
+                           $"= {zMm:0.###} mm. Give [x, y] and set the height with offset_mm.");
+        var point = new XYZ(loc[0] / UnitNames.MmPerFoot, loc[1] / UnitNames.MmPerFoot, zMm / UnitNames.MmPerFoot);
+        var structural = symbol.Category?.BuiltInCategory switch
+        {
+            BuiltInCategory.OST_StructuralColumns => Autodesk.Revit.DB.Structure.StructuralType.Column,
+            BuiltInCategory.OST_StructuralFoundation => Autodesk.Revit.DB.Structure.StructuralType.Footing,
+            _ => Autodesk.Revit.DB.Structure.StructuralType.NonStructural,
+        };
+        var rotateRad = (intent.RotationDeg ?? 0) * Math.PI / 180;
+        var initial = intent.Set?.Select(s => s.AsIntent(intent.Reason)).ToList() ?? new List<Intent>();
+
+        o.Element = new { type = Refs.Describe(doc, symbol.Id), level = Refs.Describe(doc, level.Id) };
+        o.Requested = new
+        {
+            type = Refs.Describe(doc, symbol.Id),
+            level = Refs.Describe(doc, level.Id),
+            location_mm = new[] { loc[0], loc[1], Math.Round(zMm, 3) },
+            offset_mm = intent.OffsetMm,
+            host = host is null ? null : Refs.Describe(doc, host.Id),
+            rotation_deg = intent.RotationDeg,
+            set = intent.Set,
+        };
+        o.Summary = $"Place {familyLabel} on level '{level.Name}' at [{loc[0]:0.###}, {loc[1]:0.###}] mm" +
+                    (offsetMm != 0 ? $", {offsetMm:0.###} mm above the level" : "") +
+                    (host is not null ? $", hosted by {Label(host)}" : "") +
+                    (rotateRad != 0 ? $", rotated {intent.RotationDeg:0.###} deg" : "") +
+                    (initial.Count > 0 ? $", setting {initial.Count} parameter(s)" : "") + "  [NEW ELEMENT]";
+
+        ElementId? newId = null;
+        double? startRotation = null;
+        var applied = new List<(Intent Intent, object Value)>();
+        RunTransaction(doc, o, $"place {symbol.Name}",
+            perform: () =>
+            {
+                if (!symbol.IsActive) { symbol.Activate(); doc.Regenerate(); }
+                var inst = host is null
+                    ? doc.Create.NewFamilyInstance(point, symbol, level, structural)
+                    : doc.Create.NewFamilyInstance(point, symbol, host, level, structural);
+                newId = inst.Id;
+                doc.Regenerate();
+                if (inst.Location is LocationPoint lp0) startRotation = lp0.Rotation;
+                if (rotateRad != 0)
+                {
+                    if (inst.Location is not LocationPoint lp)
+                        throw new InvalidOperationException($"{familyLabel} has no location point, so it cannot be rotated.");
+                    ElementTransformUtils.RotateElement(doc, inst.Id, Line.CreateBound(lp.Point, lp.Point + XYZ.BasisZ), rotateRad);
+                }
+                foreach (var pi in initial)
+                {
+                    var name = pi.Parameter ?? pi.Builtin ?? pi.ParameterGuid;
+                    var p = Params.Resolve(doc, inst, pi, out _, out _, out var err)
+                            ?? throw new InvalidOperationException($"set '{name}': {err}");
+                    if (p.IsReadOnly) throw new InvalidOperationException($"set '{p.Definition.Name}': it is read-only.");
+                    if (!TryBuildValue(doc, p, pi, out var value, out _, out err))
+                        throw new InvalidOperationException($"set '{p.Definition.Name}': {err}");
+                    if (!SetValue(p, value))
+                        throw new InvalidOperationException($"set '{p.Definition.Name}': Revit refused the value.");
+                    applied.Add((pi, value));
+                }
+            },
+            verify: () =>
+            {
+                if (newId is null || doc.GetElement(newId) is not FamilyInstance inst) return (null, false);
+                var problems = new List<string>();
+                if (inst.GetTypeId() != symbol.Id) problems.Add("type");
+                var onLevel = LevelOf(inst);
+                if (onLevel != level.Id) problems.Add("level");
+
+                double[]? atMm = null;
+                double? rotationDeg = null;
+                if (inst.Location is LocationPoint lp)
+                {
+                    atMm = Elements.Mm(lp.Point);
+                    var tol = host is null ? PlaceToleranceMm : HostedToleranceMm;
+                    var dx = lp.Point.X * UnitNames.MmPerFoot - loc[0];
+                    var dy = lp.Point.Y * UnitNames.MmPerFoot - loc[1];
+                    var dz = lp.Point.Z * UnitNames.MmPerFoot - zMm;
+                    if (Math.Abs(dx) > tol || Math.Abs(dy) > tol || (host is null && Math.Abs(dz) > tol)) problems.Add("location");
+                    rotationDeg = Math.Round(lp.Rotation * 180 / Math.PI, 6);
+                    if (rotateRad != 0 && startRotation is { } r0 && AngleBetween(lp.Rotation - r0, rotateRad) > AngleToleranceRad)
+                        problems.Add("rotation");
+                }
+                else problems.Add("location");
+
+                if (host is not null && inst.Host?.Id != host.Id) problems.Add("host");
+
+                var parameters = new List<object>();
+                foreach (var (pi, value) in applied)
+                {
+                    var p = Params.Resolve(doc, inst, pi, out _, out _, out _);
+                    var ok = p is not null && ValueEquals(p, value);
+                    if (!ok) problems.Add($"parameter {p?.Definition.Name ?? pi.Parameter ?? pi.Builtin ?? pi.ParameterGuid}");
+                    parameters.Add(new { parameter = p?.Definition.Name, value = p is null ? null : Params.Read(p), match = ok });
+                }
+
+                var actual = new
+                {
+                    type = Refs.Describe(doc, inst.GetTypeId()),
+                    level = Refs.Describe(doc, onLevel),
+                    location_mm = atMm,
+                    rotation_deg = rotationDeg,
+                    host = host is null ? null : Refs.Describe(doc, inst.Host?.Id ?? ElementId.InvalidElementId),
+                    parameters = parameters.Count > 0 ? parameters : null,
+                    not_as_requested = problems.Count > 0 ? problems : null,
+                };
+                return (actual, problems.Count == 0);
+            });
+
+        if (newId is not null && doc.GetElement(newId) is { } created)
+            o.Created = new { id = created.Id.Value, unique_id = created.UniqueId };
+        if (o.Status == Statuses.Mismatch && host is not null)
+            o.Error += " For a hosted element, the point must lie on the host (on a wall's location line, for example): " +
+                       "Revit moves it onto the host otherwise.";
+        return o;
+    }
+
+    private static ElementId LevelOf(FamilyInstance inst)
+    {
+        if (inst.LevelId is { } id && id != ElementId.InvalidElementId) return id;
+        foreach (var bip in new[] { BuiltInParameter.FAMILY_LEVEL_PARAM, BuiltInParameter.FAMILY_BASE_LEVEL_PARAM,
+                                    BuiltInParameter.INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM })
+            if (inst.get_Parameter(bip) is { StorageType: StorageType.ElementId } p && p.AsElementId() != ElementId.InvalidElementId)
+                return p.AsElementId();
+        return ElementId.InvalidElementId;
+    }
+
+    /// <summary>The smallest difference between two angles, in radians.</summary>
+    private static double AngleBetween(double a, double b)
+    {
+        var d = (a - b) % (2 * Math.PI);
+        if (d < 0) d += 2 * Math.PI;
+        return Math.Min(d, 2 * Math.PI - d);
+    }
+
     // ------------------------------------------------------------------ plumbing
 
     /// <summary>
@@ -518,6 +796,12 @@ internal static class IntentExecutor
 
     private static string ShowRequested(object requested) => requested switch
     {
+        _ when JsonSerializer.SerializeToElement(requested, Json.Options) is { ValueKind: JsonValueKind.Object } o
+               && o.TryGetProperty("unique_id", out _) && o.TryGetProperty("name", out var n)
+            => $"'{n.GetString()}'",
+        _ when JsonSerializer.SerializeToElement(requested, Json.Options) is { ValueKind: JsonValueKind.Object } o
+               && o.TryGetProperty("none", out _)
+            => "(none)",
         string s => $"'{s}'",
         bool b => b ? "Yes" : "No",
         _ => JsonSerializer.SerializeToElement(requested, Json.Options) is { ValueKind: JsonValueKind.Object } obj

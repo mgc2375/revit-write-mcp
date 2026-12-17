@@ -1,0 +1,53 @@
+{
+  "schema": "revit-write/intents-v2",
+  "job": "105428 Part B stair core follow-up",
+  "document": "105428-HLN-ZZ-XX-M3-A-0001",
+  "finding_register": "105428-review/findings-390002-C03-full.json",
+  "atomic": true,
+  "intents": [
+    {
+      "action": "set_parameter",
+      "target": { "unique_id": "REPLACE-with-unique_id-of-a-structural-column" },
+      "builtin": "STRUCTURAL_MATERIAL_PARAM",
+      "value_element": { "name": "Concrete, Cast-in-Place gray" },
+      "expect_element": { "name": "Default" },
+      "reason": "Finding 21: stair core column modelled in the default material; the structural drawings give in-situ concrete."
+    },
+    {
+      "action": "set_parameter",
+      "target": { "unique_id": "REPLACE-with-unique_id-of-a-generic-model" },
+      "builtin": "INSTANCE_SCHEDULE_ONLY_LEVEL_PARAM",
+      "value_element": { "name": "Level 01" },
+      "reason": "Finding 22: smoke vent scheduled against the wrong level."
+    },
+    {
+      "action": "change_type",
+      "target": { "unique_id": "REPLACE-with-unique_id-of-a-door" },
+      "type": { "family": "Single-Flush", "name": "926 x 2040mm FD30S" },
+      "expect_element": { "family": "Single-Flush", "name": "826 x 2040mm" },
+      "reason": "Finding 12: clear width below 800 mm (Approved Document M Table 2.1) and no fire rating on the stair enclosure; swap to the FD30S type."
+    },
+    {
+      "action": "place_family",
+      "type": { "family": "Fire Extinguisher", "name": "9L Foam" },
+      "level": { "name": "Level 01" },
+      "location_mm": [12450, 3200],
+      "offset_mm": 0,
+      "rotation_deg": 90,
+      "set": [
+        { "parameter": "Mark", "value": "FE-01" },
+        { "parameter": "Comments", "value": "Added for finding 30" }
+      ],
+      "reason": "Finding 30: no extinguisher within 30 m travel of the stair lobby."
+    },
+    {
+      "action": "place_family",
+      "type": { "family": "Single-Flush", "name": "926 x 2040mm FD30S" },
+      "level": { "name": "Level 01" },
+      "host": { "unique_id": "REPLACE-with-unique_id-of-the-lobby-wall" },
+      "location_mm": [15000, 4100],
+      "set": [ { "parameter": "Mark", "value": "D-01-14" } ],
+      "reason": "Finding 31: second escape door from the plant room; the point is on the wall's location line."
+    }
+  ]
+}
